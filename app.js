@@ -1,12 +1,33 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const multer = require('multer');
+const path = require('path');
 
 const app = express();
 const port = 3000;
 const SECRET_KEY = 'mysecretkey';
 
+// View engine setup
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+
 // Middleware
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/public', express.static(path.join(__dirname, 'public')));
+
+// Multer setup for image uploads
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, 'uploads/');
+  },
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + '-' + file.originalname);
+  }
+});
+
+const upload = multer({ storage });
 
 // Sample users
 const users = [
@@ -19,13 +40,36 @@ let posts = [
     id: 1,
     title: 'My first post',
     content: 'Hello everyone! This is my first social media post.',
-    author: 'admin'
+    author: 'admin',
+    image: null
   },
   {
     id: 2,
     title: 'Learning Express',
     content: 'Express.js makes backend development simple and fast.',
-    author: 'admin'
+    author: 'admin',
+    image: null
+  },
+  {
+    id: 3,
+    title: 'Node.js Practice',
+    content: 'Today I practiced backend development.',
+    author: 'admin',
+    image: null
+  },
+  {
+    id: 4,
+    title: 'API Testing',
+    content: 'Postman helped me test all API routes.',
+    author: 'admin',
+    image: null
+  },
+  {
+    id: 5,
+    title: 'JWT Authentication',
+    content: 'JWT secures the protected routes.',
+    author: 'admin',
+    image: null
   }
 ];
 
@@ -91,22 +135,23 @@ app.get('/api/posts/:id', (req, res) => {
   }
 });
 
-// POST create a new post (protected)
-app.post('/api/posts', authenticateToken, (req, res) => {
+// POST create a new post with optional image upload
+app.post('/api/posts', authenticateToken, upload.single('image'), (req, res) => {
   const { title, content, author } = req.body;
 
   const newPost = {
     id: posts.length + 1,
     title,
     content,
-    author
+    author,
+    image: req.file ? `/uploads/${req.file.filename}` : null
   };
 
   posts.push(newPost);
   res.status(201).json(newPost);
 });
 
-// PUT update a post (protected)
+// PUT update a post
 app.put('/api/posts/:id', authenticateToken, (req, res) => {
   const id = Number(req.params.id);
   const post = posts.find(post => post.id === id);
@@ -122,7 +167,7 @@ app.put('/api/posts/:id', authenticateToken, (req, res) => {
   }
 });
 
-// DELETE a post (protected)
+// DELETE a post
 app.delete('/api/posts/:id', authenticateToken, (req, res) => {
   const id = Number(req.params.id);
   const postIndex = posts.findIndex(post => post.id === id);
@@ -146,7 +191,23 @@ app.get('/api/profile', authenticateToken, (req, res) => {
   });
 });
 
-// Start server
+// EJS page with pagination
+app.get('/posts', (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = 2;
+  const startIndex = (page - 1) * limit;
+  const endIndex = startIndex + limit;
+
+  const paginatedPosts = posts.slice(startIndex, endIndex);
+  const totalPages = Math.ceil(posts.length / limit);
+
+  res.render('posts', {
+    posts: paginatedPosts,
+    currentPage: page,
+    totalPages
+  });
+});
+
 app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`);
 });
